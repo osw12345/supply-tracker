@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>소모품 완진 예측 대시보드</title>
+<style>
+  :root{
+    --navy-900:#0b1a3a;
+    --navy-800:#122a5c;
+    --navy-700:#1a3a7a;
+    --blue-500:#2f6fed;
+    --amber-500:#f5a524;
+    --amber-100:#fff4e0;
+    --red-500:#e5484d;
+    --red-100:#ffe6e6;
+    --green-500:#2fb673;
+    --green-100:#e4f8ee;
+    --bg:#0e1f42;
+    --card-bg:#ffffff;
+    --text-dark:#132043;
+    --text-mute:#6b7690;
+    --border:#e4e8f2;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",-apple-system,BlinkMacSystemFont,sans-serif;
+    background:linear-gradient(180deg,var(--navy-900) 0%, var(--bg) 320px, #eef1f8 320px);
+    color:var(--text-dark);
+    min-height:100vh;
+  }
+  .wrap{max-width:1120px;margin:0 auto;padding:32px 20px 80px;}
+  header{color:#fff;padding:8px 4px 28px;}
+  header h1{margin:0 0 6px;font-size:24px;font-weight:700;}
+  header p{margin:0;color:#c3cdea;font-size:14px;}
+
+  .summary{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:24px;}
+  .summary .card{background:var(--card-bg);border-radius:14px;padding:18px 20px;box-shadow:0 6px 20px rgba(11,26,58,.12);}
+  .summary .card .label{font-size:13px;color:var(--text-mute);margin-bottom:6px;}
+  .summary .card .num{font-size:28px;font-weight:700;}
+  .summary .safe .num{color:var(--blue-500);}
+  .summary .warning .num{color:var(--amber-500);}
+  .summary .urgent .num{color:var(--red-500);}
+
+  .panel{background:var(--card-bg);border-radius:14px;padding:20px 22px;box-shadow:0 6px 20px rgba(11,26,58,.08);margin-bottom:24px;}
+  .panel h2{font-size:16px;margin:0 0 14px;color:var(--navy-900);}
+
+  .alert-list{display:flex;flex-direction:column;gap:10px;}
+  .alert-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:10px;background:var(--red-100);border:1px solid #f6c6c8;flex-wrap:wrap;}
+  .alert-item.warning{background:var(--amber-100);border-color:#f3d9a4;}
+  .alert-item .info b{color:var(--text-dark);}
+  .alert-item .info .ddays{font-weight:700;margin-left:8px;}
+  .alert-item.urgent .ddays{color:var(--red-500);}
+  .alert-item.warning .ddays{color:var(--amber-500);}
+  .alert-actions{display:flex;gap:8px;}
+  .empty{color:var(--text-mute);font-size:14px;padding:6px 2px;}
+
+  form.add-form{display:grid;grid-template-columns:2fr 1fr 1fr 1fr auto;gap:10px;align-items:end;}
+  .field label{display:block;font-size:12px;color:var(--text-mute);margin-bottom:6px;}
+  .field input{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font-size:14px;}
+  .field input:focus{outline:2px solid var(--blue-500);outline-offset:1px;}
+
+  button{cursor:pointer;border:none;border-radius:8px;font-size:13px;font-weight:600;padding:9px 14px;transition:opacity .15s;}
+  button:hover{opacity:.85;}
+  .btn-primary{background:var(--blue-500);color:#fff;}
+  .btn-buy{background:var(--navy-800);color:#fff;}
+  .btn-fix{background:#fff;color:var(--navy-800);border:1px solid var(--navy-700);}
+  .btn-del{background:transparent;color:var(--text-mute);}
+  .btn-del:hover{color:var(--red-500);}
+
+  table{width:100%;border-collapse:collapse;font-size:13.5px;}
+  thead th{text-align:left;color:#fff;background:var(--navy-800);padding:10px 12px;font-weight:600;}
+  thead th:first-child{border-radius:8px 0 0 8px;}
+  thead th:last-child{border-radius:0 8px 8px 0;}
+  tbody td{padding:12px;border-bottom:1px solid var(--border);vertical-align:middle;}
+  tbody tr:hover{background:#f7f9fd;}
+  .badge{display:inline-block;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;}
+  .badge.safe{background:var(--green-100);color:var(--green-500);}
+  .badge.warning{background:var(--amber-100);color:var(--amber-500);}
+  .badge.urgent{background:var(--red-100);color:var(--red-500);}
+  .row-actions{display:flex;gap:6px;flex-wrap:wrap;}
+  .muted{color:var(--text-mute);font-size:12px;}
+
+  footer{color:#8a96b8;font-size:12px;text-align:center;margin-top:30px;}
+  @media(max-width:720px){
+    form.add-form{grid-template-columns:1fr;}
+    .summary{grid-template-columns:1fr;}
+    table{display:block;overflow-x:auto;white-space:nowrap;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>📦 소모품 완진 예측 대시보드</h1>
+    <p>등록된 소모 주기를 기반으로 완전 소진(완진) 시점을 예측하고, D-7 시점에 알림을 보여줍니다. 모든 데이터는 이 브라우저의 로컬 저장소(localStorage)에만 저장됩니다.</p>
+  </header>
+
+  <section class="summary">
+    <div class="card safe"><div class="label">안심</div><div class="num" id="countSafe">0</div></div>
+    <div class="card warning"><div class="label">주의 (14일 이내)</div><div class="num" id="countWarning">0</div></div>
+    <div class="card urgent"><div class="label">임박 (7일 이내)</div><div class="num" id="countUrgent">0</div></div>
+  </section>
+
+  <section class="panel">
+    <h2>🔔 D-7 구매 권장 알림</h2>
+    <div class="alert-list" id="alertList"></div>
+  </section>
+
+  <section class="panel">
+    <h2>➕ 소모품 신규 등록</h2>
+    <form class="add-form" id="addForm">
+      <div class="field">
+        <label for="itemName">품목명</label>
+        <input type="text" id="itemName" placeholder="예: A4 용지" required>
+      </div>
+      <div class="field">
+        <label for="itemQty">현재 수량</label>
+        <input type="number" id="itemQty" min="0" step="0.1" placeholder="예: 10" required>
+      </div>
+      <div class="field">
+        <label for="itemUnit">단위</label>
+        <input type="text" id="itemUnit" placeholder="예: 매, 개, 박스, 통" required>
+      </div>
+      <div class="field">
+        <label for="itemCycle">1단위당 평균 소모 기간(일)</label>
+        <input type="number" id="itemCycle" min="0.1" step="0.1" placeholder="예: 3" required>
+      </div>
+      <button type="submit" class="btn-primary">등록</button>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>📋 소모품 현황</h2>
+    <div style="overflow-x:auto;">
+    <table>
+      <thead>
+        <tr>
+          <th>품목명</th>
+          <th>현재 수량</th>
+          <th>소모 주기(일/단위)</th>
+          <th>남은 예상일수</th>
+          <th>완진 예상일</th>
+          <th>상태</th>
+          <th>추천 구매수량</th>
+          <th>관리</th>
+        </tr>
+      </thead>
+      <tbody id="itemTableBody"></tbody>
+    </table>
+    </div>
+    <div class="empty" id="tableEmpty" style="display:none;">등록된 소모품이 없습니다. 위 양식에서 첫 품목을 등록해 보세요.</div>
+  </section>
+
+  <footer>이 앱은 서버 없이 브라우저에서만 동작하는 로컬 데모입니다. 실제 이메일/슬랙 발송 대신 화면 상단 알림 패널로 D-7 알림을 대체합니다.</footer>
+</div>
+
+<script>
+const STORAGE_KEY = 'supply_tracker_items_v1';
+
+function loadItems(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    parsed.forEach(item=>{ if(!item.unit) item.unit = '개'; });
+    return parsed;
+  }catch(e){
+    console.error('failed to parse storage', e);
+    return [];
+  }
+}
+
+function saveItems(items){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+}
+
+function todayStr(){
+  return new Date().toISOString().slice(0,10);
+}
+
+function daysBetween(d1, d2){
+  return Math.floor((d2 - d1) / 86400000);
+}
+
+// 매일 자정 기준 자동 차감 로직을 시뮬레이션: 마지막 갱신일 이후 경과일만큼 재고를 미리 차감한다.
+function applyDailyDecay(items){
+  const today = todayStr();
+  let changed = false;
+  items.forEach(item=>{
+    const elapsed = daysBetween(new Date(item.lastUpdated), new Date(today));
+    if(elapsed > 0){
+      const dailyRate = 1 / item.cycleDays;
+      item.qty = Math.max(0, +(item.qty - dailyRate * elapsed).toFixed(2));
+      item.lastUpdated = today;
+      changed = true;
+    }
+  });
+  if(changed) saveItems(items);
+  return items;
+}
+
+function computeStatus(item){
+  const dailyRate = 1 / item.cycleDays;
+  const remainingDays = item.qty / dailyRate;
+  let status = 'safe';
+  if(remainingDays <= 7) status = 'urgent';
+  else if(remainingDays <= 14) status = 'warning';
+
+  const dueDate = new Date();
+  dueDate.setDate(dueDate.getDate() + Math.max(0, Math.floor(remainingDays)));
+
+  const recommendedQty = Math.max(1, Math.ceil(dailyRate * 30 - item.qty));
+
+  return { dailyRate, remainingDays, status, dueDate, recommendedQty };
+}
+
+function statusLabel(status){
+  return { safe:'안심', warning:'주의', urgent:'임박' }[status];
+}
+
+function formatDate(d){
+  const y = d.getFullYear(), m = String(d.getMonth()+1).padStart(2,'0'), day = String(d.getDate()).padStart(2,'0');
+  return `${y}-${m}-${day}`;
+}
+
+let items = applyDailyDecay(loadItems());
+
+function render(){
+  items.sort((a,b)=> computeStatus(a).remainingDays - computeStatus(b).remainingDays);
+
+  let safe=0, warning=0, urgent=0;
+  const alertList = document.getElementById('alertList');
+  const tbody = document.getElementById('itemTableBody');
+  alertList.innerHTML = '';
+  tbody.innerHTML = '';
+
+  const alerts = [];
+
+  items.forEach(item=>{
+    const s = computeStatus(item);
+    if(s.status==='safe') safe++;
+    else if(s.status==='warning') warning++;
+    else urgent++;
+
+    if(s.status==='urgent' || s.status==='warning') alerts.push({item, s});
+
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><b>${escapeHtml(item.name)}</b></td>
+      <td>${item.qty}${escapeHtml(item.unit)}</td>
+      <td>${item.cycleDays}일/${escapeHtml(item.unit)}</td>
+      <td>${Number.isFinite(s.remainingDays) ? Math.max(0, Math.floor(s.remainingDays)) + '일' : '-'}</td>
+      <td>${formatDate(s.dueDate)}</td>
+      <td><span class="badge ${s.status}">${statusLabel(s.status)}</span></td>
+      <td>${s.recommendedQty}${escapeHtml(item.unit)}</td>
+      <td>
+        <div class="row-actions">
+          <button class="btn-buy" data-action="buy" data-id="${item.id}">재구매</button>
+          <button class="btn-fix" data-action="fix" data-id="${item.id}">보정</button>
+          <button class="btn-del" data-action="del" data-id="${item.id}">삭제</button>
+        </div>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  document.getElementById('countSafe').textContent = safe;
+  document.getElementById('countWarning').textContent = warning;
+  document.getElementById('countUrgent').textContent = urgent;
+  document.getElementById('tableEmpty').style.display = items.length ? 'none' : 'block';
+
+  if(alerts.length === 0){
+    alertList.innerHTML = '<div class="empty">현재 D-14 이내로 임박한 품목이 없습니다.</div>';
+  }else{
+    alerts.sort((a,b)=>a.s.remainingDays - b.s.remainingDays);
+    alerts.forEach(({item,s})=>{
+      const div = document.createElement('div');
+      div.className = `alert-item ${s.status}`;
+      div.innerHTML = `
+        <div class="info">
+          <b>${escapeHtml(item.name)}</b>
+          <span class="ddays">D-${Math.max(0, Math.floor(s.remainingDays))}</span>
+          <div class="muted">완진 예상일 ${formatDate(s.dueDate)} · 추천 구매수량 ${s.recommendedQty}${escapeHtml(item.unit)}</div>
+        </div>
+        <div class="alert-actions">
+          <button class="btn-buy" data-action="buy" data-id="${item.id}">재구매</button>
+          <button class="btn-fix" data-action="fix" data-id="${item.id}">보정</button>
+        </div>
+      `;
+      alertList.appendChild(div);
+    });
+  }
+}
+
+function escapeHtml(str){
+  const d = document.createElement('div');
+  d.textContent = str;
+  return d.innerHTML;
+}
+
+function findItem(id){
+  return items.find(i=>i.id===id);
+}
+
+document.addEventListener('click', (e)=>{
+  const btn = e.target.closest('button[data-action]');
+  if(!btn) return;
+  const id = btn.dataset.id;
+  const item = findItem(id);
+  if(!item) return;
+  const action = btn.dataset.action;
+
+  if(action === 'buy'){
+    const s = computeStatus(item);
+    const input = prompt(`'${item.name}' 구매(입고)할 수량을 입력하세요. (단위: ${item.unit})\n(추천 구매수량: ${s.recommendedQty}${item.unit})`, s.recommendedQty);
+    if(input === null) return;
+    const val = parseFloat(input);
+    if(isNaN(val) || val < 0){ alert('올바른 수량을 입력해주세요.'); return; }
+    item.qty = +(item.qty + val).toFixed(2);
+    item.lastUpdated = todayStr();
+    saveItems(items);
+    render();
+  }
+
+  if(action === 'fix'){
+    const input = prompt(`'${item.name}'의 실제 재고 수량을 입력하세요. (오차 보정, 단위: ${item.unit})`, item.qty);
+    if(input === null) return;
+    const val = parseFloat(input);
+    if(isNaN(val) || val < 0){ alert('올바른 수량을 입력해주세요.'); return; }
+    item.qty = val;
+    item.lastUpdated = todayStr();
+    saveItems(items);
+    render();
+  }
+
+  if(action === 'del'){
+    if(!confirm(`'${item.name}'을(를) 삭제할까요?`)) return;
+    items = items.filter(i=>i.id!==id);
+    saveItems(items);
+    render();
+  }
+});
+
+document.getElementById('addForm').addEventListener('submit', (e)=>{
+  e.preventDefault();
+  const name = document.getElementById('itemName').value.trim();
+  const qty = parseFloat(document.getElementById('itemQty').value);
+  const unit = document.getElementById('itemUnit').value.trim();
+  const cycleDays = parseFloat(document.getElementById('itemCycle').value);
+
+  if(!name || isNaN(qty) || qty < 0 || !unit || isNaN(cycleDays) || cycleDays <= 0){
+    alert('입력 값을 확인해주세요.');
+    return;
+  }
+
+  items.push({
+    id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random(),
+    name,
+    qty,
+    unit,
+    cycleDays,
+    lastUpdated: todayStr(),
+    createdAt: todayStr()
+  });
+  saveItems(items);
+  e.target.reset();
+  render();
+});
+
+render();
+</script>
+</body>
+</html>
